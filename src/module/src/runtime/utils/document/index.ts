@@ -3,6 +3,7 @@ export {
   applyCollectionSchema,
   pickReservedKeysFromDocument,
   cleanDataKeys,
+  frontmatterLikeStored,
   reservedKeys,
 } from './schema'
 

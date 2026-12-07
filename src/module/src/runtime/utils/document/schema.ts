@@ -49,6 +49,34 @@ export function applyCollectionSchema(id: string, collectionInfo: CollectionInfo
   return result
 }
 
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T/
+
+/**
+ * Frontmatter as @nuxt/content hands it back once deployed, so a file Studio writes
+ * is identical to the one it generates from the deployed page: `title` first, the
+ * other schema fields alphabetically with their defaults filled in and `date` fields
+ * cut to the day, then the fields outside the schema.
+ */
+export function frontmatterLikeStored(frontmatter: Record<string, unknown>, collectionInfo: CollectionInfo): Record<string, unknown> {
+  const definition = Object.values(collectionInfo.schema?.definitions || {})[0] as { properties?: Record<string, { default?: unknown, format?: string }> } | undefined
+  const shape = definition?.properties || {}
+
+  const stored: Record<string, unknown> = {}
+  for (const key of getOrderedSchemaKeys(collectionInfo.schema)) {
+    if (reservedKeys.includes(key)) continue
+    let value = frontmatter[key] !== undefined ? frontmatter[key] : shape[key]?.default
+    if (value === undefined) continue
+    if (shape[key]?.format === 'date' && typeof value === 'string' && TIMESTAMP.test(value) && !Number.isNaN(Date.parse(value))) {
+      value = new Date(value).toISOString().split('T')[0]
+    }
+    stored[key] = value
+  }
+
+  const meta = Object.fromEntries(Object.entries(frontmatter).filter(([key]) => !(key in shape)))
+
+  return cleanDataKeys({ ...stored, meta } as unknown as DatabaseItem) as Record<string, unknown>
+}
+
 export function pickReservedKeysFromDocument(document: DatabaseItem): DatabaseItem {
   return pick(document, reservedKeys) as DatabaseItem
 }

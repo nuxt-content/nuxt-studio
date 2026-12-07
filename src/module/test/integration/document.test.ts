@@ -225,6 +225,77 @@ This action cannot be undone.
   })
 
   // Trimmed from the Docus landing, which Studio reported as conflicted right after deploying it.
+  describe('file Studio writes compared with the page deployed from it', () => {
+    // What Studio generates once the file it wrote has been deployed.
+    async function redeployed(content: string): Promise<{ saved: string, generated: string }> {
+      const saved = await contentFromMarkdownDocument(await documentFromMarkdownContent('content:index.md', content) as DatabaseItem) as string
+      return { saved, generated: await contentFromMarkdownDocument(await storedDocumentOf(saved)) as string }
+    }
+
+    it('writes block props in the stored order', async () => {
+      const { saved, generated } = await redeployed(`::profile
+---
+photo: /ali.png
+name: Ali
+level: 3
+active: true
+email: null
+---
+::
+`)
+
+      expect(saved).toBe(`::profile
+---
+active: true
+email: null
+level: 3
+name: Ali
+photo: /ali.png
+---
+::
+`)
+      expect(generated).toBe(saved)
+    })
+
+    it('puts the props a component uses most first, and class last', async () => {
+      const { saved, generated } = await redeployed(`::card
+---
+class: hidden
+items:
+  - one
+title: One
+---
+::
+
+::card{icon="i-lucide-star" title="Two"}
+::
+`)
+
+      expect(saved).toBe(`::card
+---
+title: One
+items:
+  - one
+class: hidden
+---
+::
+
+::card{title="Two" icon="i-lucide-star"}
+::
+`)
+      expect(generated).toBe(saved)
+    })
+
+    it('writes inline attributes in the stored order', async () => {
+      const { saved, generated } = await redeployed(`[Docs](/docs){title="Read the docs" target="_blank" .link}
+
+![Logo](/logo.png){width="10" height="20"}
+`)
+
+      expect(generated).toBe(saved)
+    })
+  })
+
   describe('deployed body compared with the file it was built from', () => {
     const content = `::u-page-section
   :::u-page-grid
