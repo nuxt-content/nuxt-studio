@@ -274,6 +274,28 @@ We only use your email to send you our newsletter.
     })
   })
 
+  describe('object prop sorted next to other props compared with the deployed body', () => {
+    const content = `::card
+---
+items:
+  - one
+  - two
+class: hidden
+---
+::
+`
+
+    it('matches its own file', async () => {
+      expect(await isDocumentMatchingContent(content, await storedDocumentOf(content))).toBe(true)
+    })
+
+    it('still detects a changed object prop', async () => {
+      const changed = content.replace('- two', '- three')
+
+      expect(await isDocumentMatchingContent(changed, await storedDocumentOf(content))).toBe(false)
+    })
+  })
+
   describe('non-comark stored bodies (drafts persisted by older Studio builds)', () => {
     const content = `# Hello
 

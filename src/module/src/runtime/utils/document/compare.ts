@@ -16,10 +16,14 @@ function comarkBody(document: Record<string, unknown>): MarkdownDocument {
 
 /**
  * Sort and normalize every element's attributes alphabetically.
+ * The `:` binding prefix is ignored, since comark binds non-string props (`:items`)
+ * while bodies converted from @nuxt/content keep them unbound (`items`).
  */
 function normalizeAttrsDeep(tree: MarkdownDocument): MarkdownDocument {
   return { ...tree, nodes: tree.nodes.map(normalizeNode) }
 }
+
+const unbound = (key: string) => key.startsWith(':') ? key.slice(1) : key
 
 function normalizeNode(node: MarkdownNode): MarkdownNode {
   if (typeof node === 'string') return node
@@ -29,7 +33,7 @@ function normalizeNode(node: MarkdownNode): MarkdownNode {
   if (tag === null) return node // comment
 
   const sortedAttrs = attrs && typeof attrs === 'object'
-    ? Object.fromEntries(Object.entries(attrs as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+    ? Object.fromEntries(Object.entries(attrs as Record<string, unknown>).sort(([a], [b]) => unbound(a).localeCompare(unbound(b))))
     : attrs
 
   return [tag, sortedAttrs, ...(children as MarkdownNode[]).map(normalizeNode)] as MarkdownNode
