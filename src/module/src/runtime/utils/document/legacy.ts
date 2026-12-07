@@ -338,6 +338,17 @@ function isMdcInlineChild(node: MDCNode): boolean {
 }
 
 /**
+ * @nuxtjs/mdc ends the text of a tight list item with `\n` when a nested list follows.
+ * Kept inside the wrapping `<p>`, comark renders it as a blank line, so the item turns loose.
+ */
+function dropTrailingNewline(children: MDCNode[]): MDCNode[] {
+  const last = children[children.length - 1]
+  if (last?.type !== 'text' || !(last as MDCText).value.endsWith('\n')) return children
+  const value = (last as MDCText).value.replace(/\n+$/, '')
+  return value ? [...children.slice(0, -1), { ...last, value } as MDCText] : children.slice(0, -1)
+}
+
+/**
  * Re-wrap inline children in `<p>` when an MDC component's children mix
  * inline-level and block-level nodes.
  */
@@ -359,7 +370,7 @@ function normalizeMdcChildren(children: MDCNode[]): MDCNode[] {
         type: 'element',
         tag: 'p',
         props: {},
-        children: inlineBuf,
+        children: dropTrailingNewline(inlineBuf),
       } as MDCElement)
     }
     inlineBuf = []
@@ -465,6 +476,56 @@ function unbindMDCProps(props: Record<string, unknown>): { props: Record<string,
     }
   }
   return { props: next, unbound }
+}
+
+// The name @nuxtjs/mdc stores an attribute under: non-string values are bound with ':'.
+function storedAttrName(key: string, value: unknown): string {
+  if (key.startsWith(':') || typeof value === 'string') return key
+  return `:${key}`
+}
+
+// Same tie-breaker as rehype-sort-attributes: UTF-16 code unit order.
+const compareCodeUnits = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
+
+/**
+ * Order every element's attributes the way @nuxt/content stores them, so a file
+ * Studio writes is identical to the one it generates from the deployed page.
+ *
+ * @nuxtjs/mdc runs rehype-sort-attributes: per tag, attributes used most often in
+ * the document come first, ties in code unit order. `class` is always written last.
+ */
+export function sortAttrsLikeStored(tree: MarkdownDocument): MarkdownDocument {
+  const counts = new Map<string, Map<string, number>>()
+
+  const count = (node: MarkdownNode) => {
+    if (!Array.isArray(node)) return
+    const [tag, attrs, ...children] = node as ElementNode | CommentNode
+    if (tag === null) return
+    const tagCounts = counts.get(tag) ?? new Map<string, number>()
+    counts.set(tag, tagCounts)
+    for (const [key, value] of Object.entries((attrs as Record<string, unknown>) || {})) {
+      const name = storedAttrName(key, value)
+      tagCounts.set(name, (tagCounts.get(name) || 0) + 1)
+    }
+    ;(children as MarkdownNode[]).forEach(count)
+  }
+
+  const sort = (node: MarkdownNode): MarkdownNode => {
+    if (!Array.isArray(node)) return node
+    const [tag, attrs, ...children] = node as ElementNode | CommentNode
+    if (tag === null) return node
+    const tagCounts = counts.get(tag)!
+    const { class: className, ...rest } = (attrs as Record<string, unknown>) || {}
+    const entries = Object.entries(rest)
+      .map(([key, value]) => ({ key, value, name: storedAttrName(key, value) }))
+      .sort((a, b) => (tagCounts.get(b.name)! - tagCounts.get(a.name)!) || compareCodeUnits(a.name, b.name))
+      .map(({ key, value }) => [key, value] as const)
+    const sorted = Object.fromEntries(className === undefined ? entries : [...entries, ['class', className] as const])
+    return [tag, sorted, ...(children as MarkdownNode[]).map(sort)] as ElementNode
+  }
+
+  tree.nodes.forEach(count)
+  return { ...tree, nodes: tree.nodes.map(sort) }
 }
 
 /**

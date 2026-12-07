@@ -95,6 +95,30 @@ out of the box. :br Docus brings the best of the Nuxt ecosystem.
     })
   })
 
+  describe('nested list read back by @nuxtjs/mdc', () => {
+    const tight = `- Item 1
+- Item 2
+  - Subitem 2.1
+  - Subitem 2.2
+
+1. First **item**
+2. Second item
+   1. Subitem 2.1
+   2. Subitem 2.2
+`
+
+    it('keeps a tight nested list tight', async () => {
+      expect(await contentFromMarkdownDocument(await storedDocumentOf(tight))).toBe(tight)
+    })
+
+    it('is stable when saved twice', async () => {
+      const loose = tight.replace('- Item 2\n', '- Item 2\n\n')
+      const once = await contentFromMarkdownDocument(await storedDocumentOf(loose)) as string
+
+      expect(await contentFromMarkdownDocument(await storedDocumentOf(once))).toBe(once)
+    })
+  })
+
   describe('code block with component inside named slot', () => {
     it('preserves a code block inside an MDC component #code slot', async () => {
       const content = `::component
@@ -201,6 +225,77 @@ This action cannot be undone.
   })
 
   // Trimmed from the Docus landing, which Studio reported as conflicted right after deploying it.
+  describe('file Studio writes compared with the page deployed from it', () => {
+    // What Studio generates once the file it wrote has been deployed.
+    async function redeployed(content: string): Promise<{ saved: string, generated: string }> {
+      const saved = await contentFromMarkdownDocument(await documentFromMarkdownContent('content:index.md', content) as DatabaseItem) as string
+      return { saved, generated: await contentFromMarkdownDocument(await storedDocumentOf(saved)) as string }
+    }
+
+    it('writes block props in the stored order', async () => {
+      const { saved, generated } = await redeployed(`::profile
+---
+photo: /ali.png
+name: Ali
+level: 3
+active: true
+email: null
+---
+::
+`)
+
+      expect(saved).toBe(`::profile
+---
+active: true
+email: null
+level: 3
+name: Ali
+photo: /ali.png
+---
+::
+`)
+      expect(generated).toBe(saved)
+    })
+
+    it('puts the props a component uses most first, and class last', async () => {
+      const { saved, generated } = await redeployed(`::card
+---
+class: hidden
+items:
+  - one
+title: One
+---
+::
+
+::card{icon="i-lucide-star" title="Two"}
+::
+`)
+
+      expect(saved).toBe(`::card
+---
+title: One
+items:
+  - one
+class: hidden
+---
+::
+
+::card{title="Two" icon="i-lucide-star"}
+::
+`)
+      expect(generated).toBe(saved)
+    })
+
+    it('writes inline attributes in the stored order', async () => {
+      const { saved, generated } = await redeployed(`[Docs](/docs){title="Read the docs" target="_blank" .link}
+
+![Logo](/logo.png){width="10" height="20"}
+`)
+
+      expect(generated).toBe(saved)
+    })
+  })
+
   describe('deployed body compared with the file it was built from', () => {
     const content = `::u-page-section
   :::u-page-grid
@@ -253,6 +348,29 @@ This action cannot be undone.
     })
   })
 
+  describe('timestamp in the file compared with a date-only stored value', () => {
+    const content = `---
+title: Hello
+date: 2024-12-12T00:00:00.000Z
+---
+
+Hello
+`
+    const stored = async (date: string) => ({ ...await storedDocumentOf(content), title: 'Hello', date }) as DatabaseItem
+
+    it('matches the day @nuxt/content stored', async () => {
+      expect(await isDocumentMatchingContent(content, await stored('2024-12-12'))).toBe(true)
+    })
+
+    it('still detects a changed day', async () => {
+      expect(await isDocumentMatchingContent(content, await stored('2024-12-13'))).toBe(false)
+    })
+
+    it('still detects a changed time when the stored value keeps it', async () => {
+      expect(await isDocumentMatchingContent(content, await stored('2024-12-12T10:00:00.000Z'))).toBe(false)
+    })
+  })
+
   describe('camelCase slot name compared with the deployed body', () => {
     const content = `::newsletter-banner
 #title
@@ -271,6 +389,28 @@ We only use your email to send you our newsletter.
       const renamed = content.replace('#legalMentions', '#privacyNotice')
 
       expect(await isDocumentMatchingContent(renamed, await storedDocumentOf(content))).toBe(false)
+    })
+  })
+
+  describe('object prop sorted next to other props compared with the deployed body', () => {
+    const content = `::card
+---
+items:
+  - one
+  - two
+class: hidden
+---
+::
+`
+
+    it('matches its own file', async () => {
+      expect(await isDocumentMatchingContent(content, await storedDocumentOf(content))).toBe(true)
+    })
+
+    it('still detects a changed object prop', async () => {
+      const changed = content.replace('- two', '- three')
+
+      expect(await isDocumentMatchingContent(changed, await storedDocumentOf(content))).toBe(false)
     })
   })
 

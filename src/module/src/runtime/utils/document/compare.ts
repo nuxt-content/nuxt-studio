@@ -16,10 +16,14 @@ function comarkBody(document: Record<string, unknown>): MarkdownDocument {
 
 /**
  * Sort and normalize every element's attributes alphabetically.
+ * The `:` binding prefix is ignored, since comark binds non-string props (`:items`)
+ * while bodies converted from @nuxt/content keep them unbound (`items`).
  */
 function normalizeAttrsDeep(tree: MarkdownDocument): MarkdownDocument {
   return { ...tree, nodes: tree.nodes.map(normalizeNode) }
 }
+
+const unbound = (key: string) => key.startsWith(':') ? key.slice(1) : key
 
 function normalizeNode(node: MarkdownNode): MarkdownNode {
   if (typeof node === 'string') return node
@@ -29,10 +33,29 @@ function normalizeNode(node: MarkdownNode): MarkdownNode {
   if (tag === null) return node // comment
 
   const sortedAttrs = attrs && typeof attrs === 'object'
-    ? Object.fromEntries(Object.entries(attrs as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+    ? Object.fromEntries(Object.entries(attrs as Record<string, unknown>).sort(([a], [b]) => unbound(a).localeCompare(unbound(b))))
     : attrs
 
   return [tag, sortedAttrs, ...(children as MarkdownNode[]).map(normalizeNode)] as MarkdownNode
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T/
+
+/**
+ * A `date` column stores the day only, so a timestamp written in the file
+ * (`2024-12-12T00:00:00.000Z`) is read back as `2024-12-12`.
+ */
+function alignDateOnlyValues(data: Record<string, unknown>, stored: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...data }
+  for (const key in result) {
+    const value = result[key]
+    const storedValue = stored[key]
+    if (typeof value !== 'string' || typeof storedValue !== 'string') continue
+    if (!DATE_ONLY.test(storedValue) || !DATE_TIME.test(value) || Number.isNaN(Date.parse(value))) continue
+    result[key] = new Date(value).toISOString().split('T')[0]
+  }
+  return result
 }
 
 export async function isDocumentMatchingContent(content: string, document: DatabaseItem): Promise<boolean> {
@@ -49,9 +72,10 @@ export async function isDocumentMatchingContent(content: string, document: Datab
     }
 
     // @nuxt/content may store unknown frontmatter fields in `meta` instead of top-level columns.
+    const documentData = cleanDataKeys(document) as Record<string, unknown>
     return doObjectsMatch(
-      cleanDataKeys(generatedDocument) as Record<string, unknown>,
-      cleanDataKeys(document) as Record<string, unknown>,
+      alignDateOnlyValues(cleanDataKeys(generatedDocument) as Record<string, unknown>, documentData),
+      documentData,
     )
   }
 

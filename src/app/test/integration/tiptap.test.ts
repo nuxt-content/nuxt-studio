@@ -2036,7 +2036,8 @@ describe('images', () => {
   })
 
   test('image with width and height', async () => {
-    const inputContent = '![Alt text](https://example.com/image.jpg){width="800" height="600"}'
+    // Attributes are written in the order @nuxt/content stores them
+    const inputContent = '![Alt text](https://example.com/image.jpg){height="600" width="800"}'
 
     // comark parses all attribute values as strings
     const expectedComarkNodes = [

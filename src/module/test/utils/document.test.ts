@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyCollectionSchema, areDocumentsEqual, contentFromDocument, documentFromJSONContent, documentFromYAMLContent, ensureComarkBody, isDocumentMatchingContent, sanitizeDocumentTree } from '../../src/runtime/utils/document'
+import { applyCollectionSchema, areDocumentsEqual, contentFromDocument, contentFromMarkdownDocument, documentFromMarkdownContent, documentFromJSONContent, documentFromYAMLContent, ensureComarkBody, frontmatterLikeStored, isDocumentMatchingContent, sanitizeDocumentTree } from '../../src/runtime/utils/document'
 import { ContentFileExtension } from '../../src/types/content'
 import type { DatabaseItem } from 'nuxt-studio/app'
 import type { CollectionInfo } from '@nuxt/content'
@@ -726,6 +726,85 @@ describe('applyCollectionSchema', () => {
     expect(sharedSeo).toEqual({ description: 'Welcome to Docus theme documentation.' })
     expect('title' in sharedSeo).toBe(false)
     expect((document.body as { frontmatter: { seo: object } }).frontmatter.seo).toEqual(sharedSeo)
+  })
+})
+
+describe('frontmatterLikeStored', () => {
+  const collection = {
+    type: 'page',
+    name: 'blog',
+    schema: {
+      definitions: {
+        blog: {
+          properties: {
+            id: { type: 'string' },
+            title: { type: 'string' },
+            body: { type: 'object' },
+            summary: { type: 'string' },
+            published: { type: 'boolean', default: true },
+            date: { type: 'string', format: 'date' },
+            tags: { type: 'array', default: [] },
+            seo: { type: 'object' },
+          },
+        },
+      },
+    },
+  } as unknown as CollectionInfo
+
+  it('puts title first, then the schema fields alphabetically with their defaults', () => {
+    const frontmatter = frontmatterLikeStored({ summary: 'First post', date: '2025-01-15', title: 'Hello' }, collection)
+
+    expect(Object.entries(frontmatter)).toEqual([
+      ['title', 'Hello'],
+      ['date', '2025-01-15'],
+      ['published', true],
+      ['summary', 'First post'],
+    ])
+  })
+
+  it('cuts a timestamp in a date field to the day', () => {
+    expect(frontmatterLikeStored({ title: 'Hello', date: '2024-12-12T00:00:00.000Z' }, collection).date).toBe('2024-12-12')
+  })
+
+  it('keeps fields outside the schema, after the schema fields', () => {
+    const frontmatter = frontmatterLikeStored({ layout: 'wide', title: 'Hello', published: false }, collection)
+
+    expect(Object.entries(frontmatter)).toEqual([
+      ['title', 'Hello'],
+      ['published', false],
+      ['layout', 'wide'],
+    ])
+  })
+
+  it('drops seo fields that repeat the title', () => {
+    expect(frontmatterLikeStored({ title: 'Hello', seo: { title: 'Hello' } }, collection)).not.toHaveProperty('seo')
+  })
+
+  it('leaves frontmatter that is already in the stored form unchanged', () => {
+    const stored = frontmatterLikeStored({ summary: 'First post', layout: 'wide', date: '2025-01-15', title: 'Hello' }, collection)
+
+    expect(Object.entries(frontmatterLikeStored(stored, collection))).toEqual(Object.entries(stored))
+  })
+
+  it('is applied when a markdown document is written with its collection', async () => {
+    const document = await documentFromMarkdownContent('blog:hello.md', `---
+summary: First post
+date: 2024-12-12T00:00:00.000Z
+title: Hello
+---
+
+Hello
+`) as DatabaseItem
+
+    expect(await contentFromMarkdownDocument(document, collection)).toBe(`---
+title: Hello
+date: '2024-12-12'
+published: true
+summary: First post
+---
+
+Hello
+`)
   })
 })
 

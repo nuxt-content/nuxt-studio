@@ -308,7 +308,11 @@ export function useStudioHost(user: StudioUser, repository: Repository): StudioH
           const generateOptions = { collectionType: collection.type, compress: true }
           return await documentFromContent(id, content, generateOptions)
         },
-        contentFromDocument: async (document: DatabaseItem) => contentFromDocument(document),
+        contentFromDocument: async (document: DatabaseItem) => {
+          // Media and files outside a collection have no schema to order the frontmatter with.
+          const collectionInfo = useContentCollections()[document.id.split(/[/:]/)[0]!]
+          return contentFromDocument(document, collectionInfo)
+        },
       },
     },
     media: (() => {

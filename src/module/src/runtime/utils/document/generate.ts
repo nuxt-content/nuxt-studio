@@ -17,8 +17,9 @@ import destr from 'destr'
 import { CORE_SCHEMA, dump, loadAll, mergeTag, timestampTag } from 'js-yaml'
 import { useHostMeta } from '../../composables/useMeta'
 import { addPageTypeFields, generateStemFromId, getFileExtension } from './utils'
-import { cleanDataKeys } from './schema'
-import { comarkTreeFromLegacyDocument, padBlankLinesInComponents, unbindComarkTree } from './legacy'
+import { cleanDataKeys, frontmatterLikeStored } from './schema'
+import type { CollectionInfo } from '@nuxt/content'
+import { comarkTreeFromLegacyDocument, padBlankLinesInComponents, sortAttrsLikeStored, unbindComarkTree } from './legacy'
 
 const logger = consola.withTag('Nuxt Studio')
 
@@ -118,12 +119,12 @@ export async function documentFromMarkdownContent(id: string, content: string, o
   return result
 }
 
-export async function contentFromDocument(document: DatabaseItem): Promise<string | null> {
+export async function contentFromDocument(document: DatabaseItem, collectionInfo?: CollectionInfo): Promise<string | null> {
   const [id, _hash] = document.id.split('#')
   const extension = getFileExtension(id!)
 
   if (extension === ContentFileExtension.Markdown) {
-    return await contentFromMarkdownDocument(document as DatabasePageItem)
+    return await contentFromMarkdownDocument(document as DatabasePageItem, collectionInfo)
   }
 
   if (extension === ContentFileExtension.YAML || extension === ContentFileExtension.YML) {
@@ -145,10 +146,13 @@ export async function contentFromJSONDocument(document: DatabaseItem): Promise<s
   return JSON.stringify(cleanDataKeys(document), null, 2)
 }
 
-export async function contentFromMarkdownDocument(document: DatabaseItem): Promise<string | null> {
+export async function contentFromMarkdownDocument(document: DatabaseItem, collectionInfo?: CollectionInfo): Promise<string | null> {
   const tree = comarkTreeFromLegacyDocument(document)
   if (!tree) return '\n'
-  const body = unbindComarkTree(tree)
+  const body = sortAttrsLikeStored(unbindComarkTree(tree))
+  if (collectionInfo) {
+    body.frontmatter = frontmatterLikeStored(body.frontmatter || {}, collectionInfo)
+  }
   const markdown = await renderMarkdown(body, {
     blockAttributesStyle: 'frontmatter',
   })
