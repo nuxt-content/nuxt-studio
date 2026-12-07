@@ -338,6 +338,17 @@ function isMdcInlineChild(node: MDCNode): boolean {
 }
 
 /**
+ * @nuxtjs/mdc ends the text of a tight list item with `\n` when a nested list follows.
+ * Kept inside the wrapping `<p>`, comark renders it as a blank line, so the item turns loose.
+ */
+function dropTrailingNewline(children: MDCNode[]): MDCNode[] {
+  const last = children[children.length - 1]
+  if (last?.type !== 'text' || !(last as MDCText).value.endsWith('\n')) return children
+  const value = (last as MDCText).value.replace(/\n+$/, '')
+  return value ? [...children.slice(0, -1), { ...last, value } as MDCText] : children.slice(0, -1)
+}
+
+/**
  * Re-wrap inline children in `<p>` when an MDC component's children mix
  * inline-level and block-level nodes.
  */
@@ -359,7 +370,7 @@ function normalizeMdcChildren(children: MDCNode[]): MDCNode[] {
         type: 'element',
         tag: 'p',
         props: {},
-        children: inlineBuf,
+        children: dropTrailingNewline(inlineBuf),
       } as MDCElement)
     }
     inlineBuf = []

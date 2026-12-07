@@ -95,6 +95,30 @@ out of the box. :br Docus brings the best of the Nuxt ecosystem.
     })
   })
 
+  describe('nested list read back by @nuxtjs/mdc', () => {
+    const tight = `- Item 1
+- Item 2
+  - Subitem 2.1
+  - Subitem 2.2
+
+1. First **item**
+2. Second item
+   1. Subitem 2.1
+   2. Subitem 2.2
+`
+
+    it('keeps a tight nested list tight', async () => {
+      expect(await contentFromMarkdownDocument(await storedDocumentOf(tight))).toBe(tight)
+    })
+
+    it('is stable when saved twice', async () => {
+      const loose = tight.replace('- Item 2\n', '- Item 2\n\n')
+      const once = await contentFromMarkdownDocument(await storedDocumentOf(loose)) as string
+
+      expect(await contentFromMarkdownDocument(await storedDocumentOf(once))).toBe(once)
+    })
+  })
+
   describe('code block with component inside named slot', () => {
     it('preserves a code block inside an MDC component #code slot', async () => {
       const content = `::component
