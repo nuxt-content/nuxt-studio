@@ -253,6 +253,29 @@ This action cannot be undone.
     })
   })
 
+  describe('timestamp in the file compared with a date-only stored value', () => {
+    const content = `---
+title: Hello
+date: 2024-12-12T00:00:00.000Z
+---
+
+Hello
+`
+    const stored = async (date: string) => ({ ...await storedDocumentOf(content), title: 'Hello', date }) as DatabaseItem
+
+    it('matches the day @nuxt/content stored', async () => {
+      expect(await isDocumentMatchingContent(content, await stored('2024-12-12'))).toBe(true)
+    })
+
+    it('still detects a changed day', async () => {
+      expect(await isDocumentMatchingContent(content, await stored('2024-12-13'))).toBe(false)
+    })
+
+    it('still detects a changed time when the stored value keeps it', async () => {
+      expect(await isDocumentMatchingContent(content, await stored('2024-12-12T10:00:00.000Z'))).toBe(false)
+    })
+  })
+
   describe('camelCase slot name compared with the deployed body', () => {
     const content = `::newsletter-banner
 #title

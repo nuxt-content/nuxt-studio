@@ -35,6 +35,25 @@ function normalizeNode(node: MarkdownNode): MarkdownNode {
   return [tag, sortedAttrs, ...(children as MarkdownNode[]).map(normalizeNode)] as MarkdownNode
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T/
+
+/**
+ * A `date` column stores the day only, so a timestamp written in the file
+ * (`2024-12-12T00:00:00.000Z`) is read back as `2024-12-12`.
+ */
+function alignDateOnlyValues(data: Record<string, unknown>, stored: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...data }
+  for (const key in result) {
+    const value = result[key]
+    const storedValue = stored[key]
+    if (typeof value !== 'string' || typeof storedValue !== 'string') continue
+    if (!DATE_ONLY.test(storedValue) || !DATE_TIME.test(value) || Number.isNaN(Date.parse(value))) continue
+    result[key] = new Date(value).toISOString().split('T')[0]
+  }
+  return result
+}
+
 export async function isDocumentMatchingContent(content: string, document: DatabaseItem): Promise<boolean> {
   const generatedDocument = await documentFromContent(document.id, content, { compress: true, preserveLinkAttributes: true }) as DatabaseItem
 
@@ -49,9 +68,10 @@ export async function isDocumentMatchingContent(content: string, document: Datab
     }
 
     // @nuxt/content may store unknown frontmatter fields in `meta` instead of top-level columns.
+    const documentData = cleanDataKeys(document) as Record<string, unknown>
     return doObjectsMatch(
-      cleanDataKeys(generatedDocument) as Record<string, unknown>,
-      cleanDataKeys(document) as Record<string, unknown>,
+      alignDateOnlyValues(cleanDataKeys(generatedDocument) as Record<string, unknown>, documentData),
+      documentData,
     )
   }
 
