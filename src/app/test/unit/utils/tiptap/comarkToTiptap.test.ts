@@ -1,6 +1,30 @@
 import { test, describe, expect } from 'vitest'
-import { createMark } from '../../../../src/utils/tiptap/comarkToTiptap'
+import { createMark, comarkNodeToTiptap } from '../../../../src/utils/tiptap/comarkToTiptap'
 import type { ElementNode } from 'comark'
+import type { JSONContent } from '@tiptap/vue-3'
+
+function textContent(result: JSONContent | JSONContent[]): string {
+  const nodes = Array.isArray(result) ? result : [result]
+  return nodes.map(node => node.text ?? '').join('')
+}
+
+describe('text nodes', () => {
+  test('keeps time-like text intact instead of treating `:26:` as an emoji', () => {
+    expect(textContent(comarkNodeToTiptap('08:26:52'))).toBe('08:26:52')
+  })
+
+  test('keeps a time range intact instead of treating `:00-11:` as an emoji', () => {
+    expect(textContent(comarkNodeToTiptap('10:00-11:00'))).toBe('10:00-11:00')
+  })
+
+  test('converts a known emoji shortcode to its unicode character', () => {
+    expect(textContent(comarkNodeToTiptap('hello :smile: world'))).toBe('hello 😄 world')
+  })
+
+  test('keeps an unknown shortcode as text', () => {
+    expect(textContent(comarkNodeToTiptap('hi :trollface:'))).toBe('hi :trollface:')
+  })
+})
 
 describe('marks', () => {
   test('createMark: create `italic` mark nodes', () => {
