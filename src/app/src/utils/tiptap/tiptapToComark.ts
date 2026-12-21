@@ -142,7 +142,9 @@ export function tiptapNodeToComark(node: JSONContent): MarkdownNode | MarkdownNo
   }
 
   if (node.type === 'emoji') {
-    return getEmojiUnicode(node.attrs?.name || '') as MarkdownNode
+    const name = node.attrs?.name || ''
+    if (!name) return ''
+    return getEmojiUnicode(name) ?? `:${name}:`
   }
 
   // All unknown nodes become a paragraph with an error message

@@ -11669,8 +11669,8 @@ for (const [key, value] of Object.entries(emojiList)) {
   }
 }
 
-export function getEmojiUnicode(name: string) {
-  return emojiNameToUnicodeMap.get(name) || name
+export function getEmojiUnicode(name: string): string | undefined {
+  return emojiNameToUnicodeMap.get(name)
 }
 
 export function getEmojiName(unicode: string) {
