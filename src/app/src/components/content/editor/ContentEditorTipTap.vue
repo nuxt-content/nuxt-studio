@@ -76,6 +76,7 @@ const {
 } = useTiptapEditorAI(document)
 
 const tiptapJSON = ref<JSONContent>()
+let tiptapJSONFromDocument: JSONContent | undefined
 
 // Debug
 const debug = computed(() => preferences.value.debug)
@@ -88,7 +89,7 @@ let isConverting = false
 // TipTap to Markdown
 watch(tiptapJSON, async (json) => {
   // Skip if already converting (prevents UEditor v-model from triggering multiple times)
-  if (isConverting) {
+  if (isConverting || json === tiptapJSONFromDocument) {
     return
   }
 
@@ -127,6 +128,7 @@ watch(() => `${document.value?.id}-${props.draftItem.version}-${props.draftItem.
 
   if (!tiptapJSON.value || JSON.stringify(newTiptapJSON) !== JSON.stringify(removeLastEmptyParagraph(tiptapJSON.value))) {
     tiptapJSON.value = newTiptapJSON
+    tiptapJSONFromDocument = tiptapJSON.value
 
     if (debug.value && !currentComark.value) {
       const generatedContent = await host.document.generate.contentFromDocument(document.value!) || ''

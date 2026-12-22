@@ -27,6 +27,8 @@ export function useStudioHost(user: StudioUser, repository: Repository) {
     // no operation let hmr do the job
   }
 
+  const browserDb = { get: host.document.db.get, upsert: host.document.db.upsert }
+
   host.document.db.upsert = debounce(async (fsPath: string, upsertedDocument: DatabaseItem) => {
     const collectionInfo = getCollectionByFilePath(fsPath, collections)
     if (!collectionInfo) {
@@ -34,10 +36,18 @@ export function useStudioHost(user: StudioUser, repository: Repository) {
     }
 
     const id = generateIdFromFsPath(fsPath, collectionInfo)
-    const document = applyCollectionSchema(id, collectionInfo, upsertedDocument)
-    const sanitizedDocument = sanitizeDocumentTree(document, collectionInfo)
+    const contentOf = (item: DatabaseItem) => {
+      const document = applyCollectionSchema(id, collectionInfo, item)
+      return host.document.generate.contentFromDocument(sanitizeDocumentTree(document, collectionInfo))
+    }
 
-    const content = await host.document.generate.contentFromDocument(sanitizedDocument)
+    const storedDocument = await browserDb.get(fsPath)
+    await browserDb.upsert(fsPath, upsertedDocument)
+
+    const content = await contentOf(upsertedDocument)
+    if (storedDocument && content === await contentOf(storedDocument)) {
+      return
+    }
 
     await $fetch('/__nuxt_studio/dev/content/' + fsPath, {
       method: 'PUT',
