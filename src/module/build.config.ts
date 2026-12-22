@@ -1,7 +1,20 @@
+import { isAbsolute, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineBuildConfig } from 'unbuild'
+
+const moduleOutDir = fileURLToPath(new URL('../../dist/module', import.meta.url))
+const builtRuntimeImport = /^\.\/runtime\/.+\.js$/
+
+function importPathFromModuleOutDir(id: string): string {
+  const pathFromOutDir = relative(moduleOutDir, id).split(sep).join('/')
+  return isAbsolute(id) && pathFromOutDir.startsWith('runtime/') ? `./${pathFromOutDir}` : id
+}
 
 export default defineBuildConfig({
   outDir: '../../dist/module',
+  rollup: {
+    output: { paths: importPathFromModuleOutDir },
+  },
   externals: [
     'ufo',
     'defu',
@@ -16,6 +29,7 @@ export default defineBuildConfig({
     'postcss',
     'nuxt-component-meta',
     'untyped',
+    builtRuntimeImport,
   ],
   entries: [
     './src/module',
