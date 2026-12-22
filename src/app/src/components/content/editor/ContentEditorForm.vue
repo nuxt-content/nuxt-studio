@@ -23,8 +23,8 @@ const { host } = useStudio()
 
 // const { t } = useI18n()
 
-const skipFirstUpdate = ref(true)
 const contentJSON = ref({})
+let contentJSONFromDocument: object | undefined
 
 const collection = computed(() => {
   return host.collection.getByFsPath(document.value!.fsPath!)
@@ -44,12 +44,7 @@ watch(() => props.draftItem.status, () => {
 
 // Trigger on form changes
 watch(contentJSON, (newJSON, oldJSON) => {
-  if (skipFirstUpdate.value) {
-    skipFirstUpdate.value = false
-    return
-  }
-
-  if (props.readOnly) {
+  if (props.readOnly || newJSON === contentJSONFromDocument) {
     return
   }
 
@@ -89,6 +84,7 @@ async function setJSON(document: DatabasePageItem) {
       contentJSON.value = yamlToJson(generatedContent) ?? {}
       break
   }
+  contentJSONFromDocument = contentJSON.value
 }
 </script>
 
