@@ -139,6 +139,16 @@ export function generateRecordInsert(collection: CollectionInfo, data: Record<st
     .replace(/\?/g, () => values[index++] as string)
 }
 
+/**
+ * Insert or update in a single statement, so that a rejected write keeps the previous row
+ */
+export function generateRecordUpsert(collection: CollectionInfo, data: Record<string, unknown>) {
+  const columns = [...getOrderedSchemaKeys(collection.schema), '__hash__']
+  const updates = columns.filter(column => column !== 'id').map(column => `"${column}" = excluded."${column}"`)
+
+  return `${generateRecordInsert(collection, data)} ON CONFLICT(id) DO UPDATE SET ${updates.join(', ')}`
+}
+
 export function generateRecordDeletion(collection: CollectionInfo, id: string) {
   return `DELETE FROM ${collection.tableName} WHERE id = '${id}';`
 }
