@@ -3,7 +3,7 @@ import type { PropType } from 'vue'
 import type { JSONContent } from '@tiptap/vue-3'
 import type { MarkdownDocument } from 'comark'
 import type { DraftItem, DatabasePageItem } from '../../../types'
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, toRaw } from 'vue'
 import { useStudio } from '../../../composables/useStudio'
 import { useStudioState } from '../../../composables/useStudioState'
 import { comarkToTiptap } from '../../../utils/tiptap/comarkToTiptap'
@@ -84,6 +84,8 @@ const currentComark = ref<MarkdownDocument>()
 const currentContent = ref<string>()
 
 let isConverting = false
+// The document this editor last wrote to the draft
+let lastEmittedDocument: DatabasePageItem | undefined
 
 // TipTap to Markdown
 watch(tiptapJSON, async (json) => {
@@ -107,6 +109,7 @@ watch(tiptapJSON, async (json) => {
     body: comarkTree,
   }
 
+  lastEmittedDocument = updatedDocument
   document.value = updatedDocument
 
   // Debug: Capture current state
@@ -121,6 +124,13 @@ watch(tiptapJSON, async (json) => {
 
 // Trigger on document changes
 watch(() => `${document.value?.id}-${props.draftItem.version}-${props.draftItem.status}`, async () => {
+  // A status change caused by this editor's own write must not re-seed it: the editor can already be
+  // ahead of that write (the suggestion menu removes the query and inserts the block in two transactions).
+  if (lastEmittedDocument && toRaw(props.draftItem.modified) === lastEmittedDocument) {
+    return
+  }
+  lastEmittedDocument = undefined
+
   const comarkTree = document.value!.body
   if (!comarkTree) return
   const newTiptapJSON = comarkToTiptap(comarkTree, { hasNuxtUI: hasNuxtUI.value })
